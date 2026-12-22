@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="com.oculusdesktop.Drift" path="/com/oculusdesktop/Drift/">
+    <key name="station" type="s">
+      <default>"lofi"</default>
+      <summary>The station that was playing last</summary>
+    </key>
+    <key name="volume" type="d">
+      <default>0.8</default>
+      <summary>Volume, from 0 to 1</summary>
+    </key>
+    <key name="play-on-battery" type="b">
+      <default>false</default>
+      <summary>Keep making music on battery</summary>
+      <description>Making music uses the graphics card or the processor heavily, so it waits for the charger unless this is on.</description>
+    </key>
+    <key name="track-minutes" type="d">
+      <default>1.5</default>
+      <summary>How long each track is, in minutes</summary>
+    </key>
+  </schema>
+</schemalist>

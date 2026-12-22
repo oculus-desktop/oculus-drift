@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Drift
+GenericName=Endless Music
+Comment=Endless music in the mood you pick, made on this computer
+Keywords=music;ambient;lofi;focus;generated;ai;radio;
+Exec=com.oculusdesktop.Drift
+Icon=com.oculusdesktop.Drift
+Terminal=false
+Type=Application
+Categories=GTK;AudioVideo;Audio;Player;
+StartupNotify=true

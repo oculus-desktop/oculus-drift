@@ -1,0 +1,40 @@
+app-id: com.oculusdesktop.Drift
+runtime: com.oculusdesktop.Platform
+runtime-version: '27.0'
+sdk: com.oculusdesktop.Sdk
+command: com.oculusdesktop.Drift
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # The music is made by the desktop's model service, over a socket in this directory. No network, no GPU access of
+  # its own: the service decides where the model runs.
+  - --filesystem=xdg-run/oculus-models
+  # Installing the music model: the service downloads it, Drift only asks
+  - --talk-name=com.oculusdesktop.Models1
+  # Saved tracks
+  - --filesystem=xdg-music/Drift:create
+  # Whether the computer is on battery
+  - --system-talk-name=org.freedesktop.UPower
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib64/pkgconfig
+  - /share/gir-1.0
+  - /share/vala
+
+modules:
+  - name: drift
+    buildsystem: meson
+    run-tests: false
+    sources:
+      - type: dir
+        path: .
+        skip:
+          - .flatpak-builder
+          - build
+          - build-flatpak
