@@ -7,7 +7,7 @@ public class Drift.Application : Gtk.Application {
     public const string ID = "com.oculusdesktop.Drift";
 
     private MainWindow? window = null;
-    private Radio radio;
+    private Radio? radio = null;
     private Mpris? mpris = null;
 
     public Application () {
@@ -25,8 +25,6 @@ public class Drift.Application : Gtk.Application {
         Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), style,
                                                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         Gtk.Window.set_default_icon_name (ID);
-        radio = new Radio ();
-        mpris = new Mpris (this, radio);
 
         var quit_action = new SimpleAction ("quit", null);
         quit_action.activate.connect (quit);
@@ -38,15 +36,45 @@ public class Drift.Application : Gtk.Application {
         set_accels_for_action ("win.save", { "<Control>s" });
     }
 
+
+    private bool checking = false;
+    private bool answered = false;
+    private bool ai_on = false;
+
+    // Hold the app until we know whether AI is on: with AI off it quits without ever showing a window
     protected override void activate () {
-        if (window == null) {
-            window = new MainWindow (this, radio);
+        if (answered) {
+            if (ai_on) show_window ();
+            return;
         }
+        if (checking) return;
+        checking = true;
+        hold ();
+        AiCheck.is_on.begin ((obj, res) => {
+            ai_on = AiCheck.is_on.end (res);
+            answered = true;
+            if (ai_on) {
+                begin_session ();
+                show_window ();
+            }
+            release ();
+            if (!ai_on) quit ();
+        });
+    }
+
+    private void begin_session () {
+        radio = new Radio ();
+        mpris = new Mpris (this, radio);
+    }
+
+    private void show_window () {
+        if (window == null) window = new MainWindow (this, radio);
         window.present ();
     }
 
+
     protected override void shutdown () {
-        radio.shutdown ();
+        if (radio != null) radio.shutdown ();
         base.shutdown ();
     }
 }
