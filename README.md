@@ -1,7 +1,7 @@
 # Drift
 
 Endless music in a mood you pick, made on this computer. Drift asks the desktop's model service
-(`oculus-models`, see ADR 0039) for one track after another: while a track plays the next is being
+(`oculus-models`, see ADR 0041) for one track after another: while a track plays the next is being
 made. Pick a station (Lo-fi, Ambient, Deep focus, Synthwave, Jazz café, Piano, Acoustic, Nature and
 calm) or describe your own. Space pauses, N skips, Ctrl+S keeps the track in `~/Music/Drift`.
 
