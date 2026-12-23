@@ -9,7 +9,7 @@
     <p>
       Pick a mood or describe one, and Drift keeps making new music for it, one track after another. The music is
       composed by a model that runs on this computer, so nothing you ask for leaves it. It needs the music model from
-      Settings, AI. On battery it waits for the charger unless you say otherwise.
+      AI Settings. On battery it waits for the charger unless you say otherwise.
     </p>
   </description>
   <launchable type="desktop-id">com.oculusdesktop.Drift.desktop</launchable>

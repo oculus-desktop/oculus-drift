@@ -8,7 +8,7 @@ calm) or describe your own. Space pauses, N skips, Ctrl+S keeps the track in `~/
 - Written in Vala on GTK 4 and Granite 9. A Flatpak (`com.oculusdesktop.Drift.yml`).
 - Its only door to the model is `xdg-run/oculus-models`: no network and no GPU access of its own.
 - On battery it waits for the charger (UPower) unless the person chooses "Play on Battery Anyway".
-- Without the service or the music model it shows a prompt that points to Settings, AI.
+- Without the service or the music model it shows a prompt that points to AI Settings.
 
 ## Checking it off-screen
 

@@ -9,7 +9,7 @@ private interface Drift.ModelsBus : Object {
     public abstract async string get_catalog () throws DBusError, IOError;
 }
 
-// Installs the music model through the model service, the same call Settings, AI makes. The service downloads it
+// Installs the music model through the model service, the same call AI Settings makes. The service downloads it
 // (about 4 GiB), checks it and keeps it; Drift only asks and waits.
 public class Drift.Installer : Object {
     public const string MODEL_ID = "ace-step-1.5-turbo";

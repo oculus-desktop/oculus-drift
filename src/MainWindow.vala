@@ -323,8 +323,8 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         if (state == State.NO_SERVICE || state == State.NO_MODEL) {
             placeholder.title = state == State.NO_MODEL ? _("Get the Music Model") : _("Turn on AI");
             placeholder.description = state == State.NO_MODEL
-                ? _("Drift makes music with a model that runs on this computer. Install it here, or manage models in Settings, AI.")
-                : _("Drift makes music with the model service, which is not running. Open Settings, AI to check it.");
+                ? _("Drift makes music with a model that runs on this computer. Install it here, or manage models in AI Settings.")
+                : _("Drift makes music with the model service, which is not running. Open AI Settings to check it.");
             if (installer.busy) return;
             // The button installs the model itself; only a stopped service needs Settings
             var label = state == State.NO_MODEL
