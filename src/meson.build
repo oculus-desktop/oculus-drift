@@ -7,6 +7,7 @@ executable(
     'Installer.vala',
     'Player.vala',
     'Radio.vala',
+    'Mpris.vala',
     'Power.vala',
     'MainWindow.vala',
     dependencies: [

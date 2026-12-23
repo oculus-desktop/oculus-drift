@@ -8,6 +8,7 @@ public class Drift.Application : Gtk.Application {
 
     private MainWindow? window = null;
     private Radio radio;
+    private Mpris? mpris = null;
 
     public Application () {
         Object (application_id: ID, flags: ApplicationFlags.DEFAULT_FLAGS);
@@ -25,6 +26,7 @@ public class Drift.Application : Gtk.Application {
                                                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         Gtk.Window.set_default_icon_name (ID);
         radio = new Radio ();
+        mpris = new Mpris (this, radio);
 
         var quit_action = new SimpleAction ("quit", null);
         quit_action.activate.connect (quit);
