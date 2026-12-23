@@ -18,11 +18,11 @@ charger is out.
 
 ## Not built yet
 
-A panel mini-player (it would read the MPRIS interface below), a per-track history, and a battery limit on track length.
+A per-track history, and a battery limit on track length.
 
 ## Media keys (MPRIS)
 
 Drift publishes `org.mpris.MediaPlayer2.com.oculusdesktop.Drift` (play, pause, next, volume, now-playing title and
 station; no previous or seek, since generated music cannot be rewound), so the media keys and anything that speaks MPRIS
-can drive it. The Flatpak has `--own-name` for that name. Checked on a private bus in the idle state (properties,
+can drive it. The sound indicator in the panel already lists MPRIS players, so it is the mini-player. The Flatpak has `--own-name` for that name. Checked on a private bus in the idle state (properties,
 PlayPause, Next, Volume, Quit); not checked while a track is playing, which needs a model.
