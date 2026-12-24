@@ -11,6 +11,8 @@ public enum Drift.State {
     WAITING_FOR_CHARGER,
     NO_SERVICE,
     NO_MODEL,
+    // The music model is being downloaded by the service
+    INSTALLING,
     FAILED
 }
 
@@ -91,6 +93,7 @@ public class Drift.Radio : Object {
             case State.FAILED:
             case State.NO_SERVICE:
             case State.NO_MODEL:
+            case State.INSTALLING:
             case State.WAITING_FOR_CHARGER:
                 if (station != null || custom_caption != null) restart ();
                 break;
@@ -211,6 +214,8 @@ public class Drift.Radio : Object {
             if (gen == generation) fail (State.NO_SERVICE, e.message);
         } catch (ApiError.NO_MODEL e) {
             if (gen == generation) fail (State.NO_MODEL, e.message);
+        } catch (ApiError.INSTALLING e) {
+            if (gen == generation) fail (State.INSTALLING, e.message);
         } catch (Error e) {
             if (gen == generation) fail (State.FAILED, e.message);
         }

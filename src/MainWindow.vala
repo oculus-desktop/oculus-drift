@@ -23,9 +23,9 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
     private Gtk.FlowBox station_box;
     private Gtk.Entry custom_entry;
     private Granite.Toast toast;
-    private Gtk.ProgressBar install_progress;
+    private Marble.InstallView install_view;
     private Installer installer = new Installer ();
-    private uint pulse_source = 0;
+    private bool looking_for_install = false;
     private bool updating = false;
 
     public MainWindow (Gtk.Application application, Radio radio) {
@@ -219,15 +219,17 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         placeholder = new Granite.Placeholder ("") { vexpand = true };
         placeholder_button = placeholder.append_button (new ThemedIcon ("preferences-system"), _("Open AI Settings"), "");
         placeholder_button.clicked.connect (on_placeholder_button);
-        install_progress = new Gtk.ProgressBar () { visible = false, margin_start = 50, margin_end = 50, margin_top = 12 };
-        installer.finished.connect (on_install_finished);
+        // The download the service is making, in every state of it: the same card in every app that needs a model
+        install_view = new Marble.InstallView (installer.watch) { visible = false, vexpand = true };
+        installer.watch.changed.connect (update);
+        installer.watch.finished.connect (on_install_finished);
         installer.read_size.begin ();
 
         stack = new Gtk.Stack ();
         stack.add_named (new Gtk.ScrolledWindow () { child = player_page, hscrollbar_policy = NEVER }, "player");
         var placeholder_box = new Gtk.Box (VERTICAL, 0);
         placeholder_box.append (placeholder);
-        placeholder_box.append (install_progress);
+        placeholder_box.append (install_view);
         stack.add_named (placeholder_box, "placeholder");
 
         toast = new Granite.Toast ("");
@@ -269,35 +271,37 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
 
     private void on_placeholder_button () {
         if (radio.state == State.NO_MODEL) {
-            start_install ();
+            installer.watch.start.begin ();
+            update ();
         } else {
             open_ai_settings ();
         }
     }
 
-    private void start_install () {
-        placeholder_button.sensitive = false;
-        placeholder.description = _("Downloading the music model. This is a large download and it can take a while.");
-        install_progress.visible = true;
-        pulse_source = Timeout.add (150, () => {
-            install_progress.pulse ();
-            return Source.CONTINUE;
-        });
-        installer.install.begin ();
+    // The install is over. Installed: the music starts. Failed: the card says why and offers another try. Cancelled: the
+    // button comes back.
+    private void on_install_finished (bool installed, string error) {
+        if (installed) {
+            radio.retry ();
+        }
+        update ();
     }
 
-    private void on_install_finished (string? error) {
-        if (pulse_source != 0) {
-            Source.remove (pulse_source);
-            pulse_source = 0;
-        }
-        install_progress.visible = false;
-        placeholder_button.sensitive = true;
-        if (error == null) {
-            radio.retry ();
-        } else {
-            placeholder.description = _("The music model could not be installed: %s").printf (error);
-        }
+    // A model that is installing (started here before, in another app or in AI Settings) is followed, not offered again
+    private void look_for_install () {
+        if (looking_for_install || installer.busy) return;
+        looking_for_install = true;
+        installer.watch.attach.begin ((obj, res) => {
+            var found = installer.watch.attach.end (res);
+            looking_for_install = false;
+            if (!found && radio.state == State.INSTALLING) {
+                // It ended between the answer and the look: try the music again in a moment
+                Timeout.add_seconds (2, () => {
+                    if (radio.state == State.INSTALLING && !installer.busy) radio.retry ();
+                    return Source.REMOVE;
+                });
+            }
+        });
     }
 
     private void open_ai_settings () {
@@ -335,16 +339,32 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
     private void update () {
         var state = radio.state;
 
+        if (state == State.NO_MODEL || state == State.INSTALLING) look_for_install ();
+        var failed_install = installer.watch.status != null && installer.watch.status.state == "failed";
+        if ((state == State.NO_MODEL || state == State.INSTALLING) && (installer.busy || failed_install)) {
+            install_view.visible = true;
+            placeholder.visible = false;
+            stack.visible_child_name = "placeholder";
+            return;
+        }
+        install_view.visible = false;
+        placeholder.visible = true;
+        if (state == State.INSTALLING) {
+            placeholder.title = _("Getting the Music Model");
+            placeholder.description = _("The music model is being installed.");
+            placeholder_button.child = new Gtk.Label (_("Open AI Settings"));
+            stack.visible_child_name = "placeholder";
+            return;
+        }
         if (state == State.NO_SERVICE || state == State.NO_MODEL) {
             placeholder.title = state == State.NO_MODEL ? _("Get the Music Model") : _("Turn on AI");
             placeholder.description = state == State.NO_MODEL
                 ? _("Drift makes music with a model that runs on this computer. Install it here, or manage models in AI Settings.")
                 : _("Drift makes music with the model service, which is not running. Open AI Settings to check it.");
-            if (installer.busy) return;
             // The button installs the model itself; only a stopped service needs Settings
             var label = state == State.NO_MODEL
-                ? (installer.download_gib > 0
-                    ? _("Install Music Model (%.1f GB)").printf (installer.download_gib * 1.073741824)
+                ? (installer.download_gb > 0
+                    ? _("Install Music Model (%.1f GB)").printf (installer.download_gb)
                     : _("Install Music Model"))
                 : _("Open AI Settings");
             placeholder_button.child = new Gtk.Label (label);

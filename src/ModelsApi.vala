@@ -6,6 +6,8 @@
 public errordomain ApiError {
     NO_SERVICE,
     NO_MODEL,
+    // The model is being installed right now (maybe by another app): follow that, do not offer to install it
+    INSTALLING,
     FAILED
 }
 
@@ -44,6 +46,7 @@ public class Drift.ModelsApi : Object {
         } catch (Error e) {
             throw new ApiError.NO_SERVICE ("The model service is not running: %s", e.message);
         }
+        if (msg.status_code == 409) throw new ApiError.INSTALLING ("The music model is still being installed.");
         if (msg.status_code == 404) throw new ApiError.NO_MODEL ("No music model is installed.");
         if (msg.status_code != 200) {
             throw new ApiError.FAILED ("The model service could not make a track (%u).", msg.status_code);
