@@ -3,6 +3,7 @@ executable(
     'main.vala',
     'Application.vala',
     'AiCheck.vala',
+    'AiOffDialog.vala',
     'Stations.vala',
     'ModelsApi.vala',
     'Installer.vala',
