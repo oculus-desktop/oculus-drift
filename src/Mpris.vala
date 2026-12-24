@@ -35,14 +35,39 @@ public class Drift.MprisPlayer : Object {
     private Radio radio;
     private int tracks = 0;
     private int64 position_us = 0;
+    // Set once the object is on the bus; the sound indicator and the media keys learn of changes from the signal below
+    internal DBusConnection? connection = null;
 
     public MprisPlayer (Radio radio) {
         this.radio = radio;
-        radio.state_changed.connect (() => {
-            notify_property ("playback-status");
-            notify_property ("can-go-next");
-            notify_property ("can-pause");
-        });
+        radio.state_changed.connect (() => announce ({ "PlaybackStatus", "CanGoNext", "CanPause" }));
+    }
+
+    // Sends org.freedesktop.DBus.Properties.PropertiesChanged with the current values of the named properties
+    internal void announce (string[] names) {
+        if (connection == null) return;
+        var changed = new VariantBuilder (new VariantType ("a{sv}"));
+        foreach (var name in names) {
+            switch (name) {
+                case "PlaybackStatus": changed.add ("{sv}", name, new Variant.string (playback_status)); break;
+                case "CanGoNext": changed.add ("{sv}", name, new Variant.boolean (can_go_next)); break;
+                case "CanPause": changed.add ("{sv}", name, new Variant.boolean (can_pause)); break;
+                case "Metadata": changed.add ("{sv}", name, metadata_variant ()); break;
+            }
+        }
+        try {
+            connection.emit_signal (null, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                new Variant ("(sa{sv}as)", "org.mpris.MediaPlayer2.Player", changed, new VariantBuilder (new VariantType ("as"))));
+        } catch (Error e) {
+            warning ("Could not tell the media controls what changed: %s", e.message);
+        }
+    }
+
+    private Variant metadata_variant () {
+        var builder = new VariantBuilder (new VariantType ("a{sv}"));
+        var table = metadata;
+        table.foreach ((k, v) => builder.add ("{sv}", k, v));
+        return builder.end ();
     }
 
     public string playback_status {
@@ -139,13 +164,13 @@ public class Drift.Mpris : Object {
         player.follow_position ();
         radio.track_changed.connect (() => {
             player.track_changed ();
-            player.notify_property ("metadata");
-            player.notify_property ("playback-status");
+            player.announce ({ "Metadata", "PlaybackStatus" });
         });
         Bus.own_name (BusType.SESSION, NAME, BusNameOwnerFlags.NONE, (c, n) => {
             try {
                 c.register_object (PATH, root);
                 c.register_object (PATH, player);
+                player.connection = c;
             } catch (Error e) {
                 warning ("Could not publish the media controls: %s", e.message);
             }

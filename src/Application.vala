@@ -19,8 +19,9 @@ public class Drift.Application : Gtk.Application {
         Granite.init ();
         var style = new Gtk.CssProvider ();
         style.load_from_string ("""
+            .drift-equalizer { color: @accent_color; }
             flowboxchild { border-radius: 6px; }
-            flowboxchild:selected { background-color: color-mix(in srgb, var(--selected-bg-color) 25%, transparent); color: inherit; }
+            flowboxchild:selected { background-color: color-mix(in srgb, @accent_color 25%, transparent); color: inherit; }
         """);
         Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), style,
                                                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -31,8 +32,7 @@ public class Drift.Application : Gtk.Application {
         add_action (quit_action);
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("window.close", { "<Control>w" });
-        set_accels_for_action ("win.toggle", { "space" });
-        set_accels_for_action ("win.next", { "n" });
+        // Space and N are handled by the window after the focused widget, so they can still be typed into the description box
         set_accels_for_action ("win.save", { "<Control>s" });
     }
 

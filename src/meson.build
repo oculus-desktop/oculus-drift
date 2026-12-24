@@ -9,6 +9,7 @@ executable(
     'Installer.vala',
     'Player.vala',
     'Radio.vala',
+    'Equalizer.vala',
     'Mpris.vala',
     'Power.vala',
     'MainWindow.vala',

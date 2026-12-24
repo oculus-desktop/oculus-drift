@@ -14,6 +14,7 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
     private Gtk.Button play_button;
     private Gtk.Button next_button;
     private Gtk.Button save_button;
+    private Equalizer equalizer;
     private Gtk.Scale progress;
     private Gtk.Label time_label;
     private Gtk.Button battery_button;
@@ -35,6 +36,8 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         radio.track_minutes = settings.get_double ("track-minutes");
         radio.player.volume = settings.get_double ("volume");
         build ();
+        // Start on Play, so Space does what it says; on the stations it would pick one again
+        set_focus (play_button);
 
         radio.state_changed.connect (update);
         radio.track_changed.connect (update);
@@ -90,6 +93,9 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
             margin_top = 12
         };
 
+        equalizer = new Equalizer () { margin_top = 6 };
+        radio.player.spectrum.connect (equalizer.feed);
+
         progress = new Gtk.Scale.with_range (HORIZONTAL, 0, 1, 0.01) {
             draw_value = false,
             sensitive = false,
@@ -110,14 +116,16 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         next_button = new Gtk.Button.from_icon_name ("media-skip-forward-symbolic") {
             tooltip_text = _("Next track")
         };
-        next_button.add_css_class (Granite.CssClass.CIRCULAR);
+        // Plain on the background: only Play is a filled circle
+        next_button.add_css_class ("flat");
         next_button.set_size_request (40, 40);
         next_button.clicked.connect (radio.skip);
 
         save_button = new Gtk.Button.from_icon_name ("document-save-symbolic") {
             tooltip_text = _("Keep this track in your Music folder")
         };
-        save_button.add_css_class (Granite.CssClass.CIRCULAR);
+        // Plain on the background: only Play is a filled circle
+        save_button.add_css_class ("flat");
         save_button.set_size_request (40, 40);
         save_button.clicked.connect (save);
 
@@ -153,6 +161,7 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
             margin_top = 12
         };
         now.append (art);
+        now.append (equalizer);
         now.append (station_label);
         now.append (caption_label);
         now.append (status_label);
@@ -226,17 +235,23 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         overlay.add_overlay (toast);
         child = overlay;
 
-        var toggle_action = new SimpleAction ("toggle", null);
-        toggle_action.activate.connect (() => {
-            // Space must not press a button or type into the description
-            if (!(focus_widget is Gtk.Editable)) radio.toggle ();
+        // Space plays and pauses and N skips, but only when nothing that takes text has the focus, and after the focused
+        // widget has had its turn (a button keeps its own Space). A shortcut would swallow them before the description box
+        var keys = new Gtk.EventControllerKey () { propagation_phase = BUBBLE };
+        keys.key_pressed.connect ((keyval, keycode, state) => {
+            if (focus_widget is Gtk.Editable) return false;
+            if ((state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)) != 0) return false;
+            if (keyval == Gdk.Key.space) {
+                radio.toggle ();
+                return true;
+            }
+            if (keyval == Gdk.Key.n || keyval == Gdk.Key.N) {
+                radio.skip ();
+                return true;
+            }
+            return false;
         });
-        add_action (toggle_action);
-        var next_action = new SimpleAction ("next", null);
-        next_action.activate.connect (() => {
-            if (!(focus_widget is Gtk.Editable)) radio.skip ();
-        });
-        add_action (next_action);
+        ((Gtk.Widget) this).add_controller (keys);
         var save_action = new SimpleAction ("save", null);
         save_action.activate.connect (save);
         add_action (save_action);

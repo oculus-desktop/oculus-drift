@@ -7,6 +7,10 @@
 public class Drift.Player : Object {
     public signal void finished ();
     public signal void failed (string message);
+    // The loudness of each band of the sound being played, 0 (silent) to 1, about 25 times a second
+    public signal void spectrum (float[] levels);
+    public const int BANDS = 24;
+    private const int FLOOR_DB = -70;
 
     public double volume {
         get {
@@ -30,8 +34,31 @@ public class Drift.Player : Object {
             if (((ObjectClass) element.get_class ()).find_property ("sync") != null) element.set ("sync", true);
             playbin.set ("audio-sink", element);
         }
+        // The equalizer listens to the sound on its way to the speakers
+        var analyzer = Gst.ElementFactory.make ("spectrum", "analyzer");
+        if (analyzer != null) {
+            analyzer.set ("bands", BANDS);
+            analyzer.set ("threshold", FLOOR_DB);
+            analyzer.set ("interval", (uint64) 40 * Gst.MSECOND);
+            analyzer.set ("post-messages", true);
+            analyzer.set ("message-magnitude", true);
+            playbin.set ("audio-filter", analyzer);
+        }
         var bus = playbin.get_bus ();
         bus.add_signal_watch ();
+        bus.message["element"].connect ((msg) => {
+            unowned var structure = msg.get_structure ();
+            if (structure == null || !structure.has_name ("spectrum")) return;
+            var magnitudes = structure.get_value ("magnitude");
+            if (magnitudes == null) return;
+            var count = (int) Gst.ValueList.get_size (magnitudes);
+            var levels = new float[count];
+            for (var i = 0; i < count; i++) {
+                var db = Gst.ValueList.get_value (magnitudes, i).get_float ();
+                levels[i] = (float) double.min (1.0, double.max (0.0, (db - FLOOR_DB) / (double) (-FLOOR_DB)));
+            }
+            spectrum (levels);
+        });
         bus.message["eos"].connect (() => finished ());
         bus.message["error"].connect ((msg) => {
             Error e;
