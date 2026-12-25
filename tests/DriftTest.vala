@@ -1,11 +1,14 @@
 /* Drift against a stand-in for the desktop's model service, playing into a sink that drops the sound */
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 delegate bool Condition ();
 
 void wait_for (owned Condition done) {
     var until = get_monotonic_time () + 20 * TimeSpan.SECOND;
     while (!done ()) {
-        assert (get_monotonic_time () < until);
+        assert_cmpint64 (get_monotonic_time (), CompareOperator.LT, until);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (1000);
         }
@@ -119,11 +122,11 @@ string home;
 void test_stations () {
     var seen = new GenericSet<string> (str_hash, str_equal);
     foreach (var station in Drift.Station.all ()) {
-        assert (seen.add (station.id));
-        assert (station.pick () in station.captions);
-        assert (Drift.Station.find (station.id).name == station.name);
+        assert_true (seen.add (station.id));
+        assert_true (station.pick () in station.captions);
+        assert_cmpstr (Drift.Station.find (station.id).name, CompareOperator.EQ, station.name);
     }
-    assert (Drift.Station.find ("polka") == null);
+    assert_null (Drift.Station.find ("polka"));
 }
 
 string cached () {
@@ -147,17 +150,17 @@ void test_radio_errors () {
     Drift.State[] states = { INSTALLING, NO_MODEL, FAILED };
     service.generate_status = statuses[0];
     radio.tune_station (Drift.Station.find ("piano"));
-    assert (radio.state == LOADING);
+    assert_cmpint (radio.state, CompareOperator.EQ, Drift.State.LOADING);
     for (var i = 0; i < statuses.length; i++) {
         service.generate_status = statuses[i];
         if (i > 0) {
             radio.retry ();
         }
         wait_for (() => radio.state == states[i]);
-        assert (radio.message != "");
+        assert_cmpstr (radio.message, CompareOperator.NE, "");
     }
-    assert (radio.current == null);
-    assert (radio.save_current () == null);
+    assert_null (radio.current);
+    assert_null (radio.save_current ());
 
     // Nothing answers at all
     FileUtils.rename (service.socket, service.socket + ".away");
@@ -170,7 +173,7 @@ void test_radio_errors () {
     service.generate_status = 200;
     alone.toggle ();
     wait_for (() => alone.state == PLAYING);
-    assert ("rain on a tin roof" in service.last_request);
+    assert_true ("rain on a tin roof" in service.last_request);
     alone.shutdown ();
     radio.shutdown ();
 }
@@ -183,30 +186,30 @@ void test_radio_plays () {
     var heard = 0;
     double total = 0;
     radio.player.spectrum.connect ((levels) => {
-        assert (levels.length == Drift.Player.BANDS);
+        assert_cmpint (levels.length, CompareOperator.EQ, Drift.Player.BANDS);
         heard++;
     });
     radio.player.position_changed.connect ((position, length) => total = length);
     // Nothing to do without a station
     radio.toggle ();
     radio.skip ();
-    assert (radio.state == IDLE);
+    assert_cmpint (radio.state, CompareOperator.EQ, Drift.State.IDLE);
 
     radio.tune_station (Drift.Station.find ("jazz"));
     wait_for (() => radio.state == PLAYING);
-    assert (radio.current.station_name == "Jazz café");
-    assert (radio.current.caption in Drift.Station.find ("jazz").captions);
+    assert_cmpstr (radio.current.station_name, CompareOperator.EQ, "Jazz café");
+    assert_true (radio.current.caption in Drift.Station.find ("jazz").captions);
     // (once any request left over from the radios before has been and gone)
     settle (300);
-    assert ("\"duration\":30" in service.last_request);
-    assert ("[Instrumental]" in service.last_request);
+    assert_true ("\"duration\":30" in service.last_request);
+    assert_true ("[Instrumental]" in service.last_request);
     var first = radio.current;
     wait_for (() => heard > 0 && total > 1);
 
     radio.toggle ();
-    assert (radio.state == PAUSED);
+    assert_cmpint (radio.state, CompareOperator.EQ, Drift.State.PAUSED);
     radio.toggle ();
-    assert (radio.state == PLAYING);
+    assert_cmpint (radio.state, CompareOperator.EQ, Drift.State.PLAYING);
 
     // When a track ends the next one, made meanwhile, starts and the old file goes
     wait_for (() => radio.current != null && radio.current != first);
@@ -214,15 +217,16 @@ void test_radio_plays () {
 
     var second = radio.current;
     radio.skip ();
-    assert (radio.current != second);
+    assert_true (radio.current != second);
 
     var saved = radio.save_current ();
     if (radio.current != null) {
-        assert (saved.get_path ().has_prefix (home) && saved.query_exists ());
-        assert (saved.get_basename ().has_prefix ("Jazz café "));
+        assert_true (saved.get_path ().has_prefix (home));
+        assert_true (saved.query_exists ());
+        assert_true (saved.get_basename ().has_prefix ("Jazz café "));
     }
     radio.shutdown ();
-    assert (cached () == "");
+    assert_cmpstr (cached (), CompareOperator.EQ, "");
 }
 
 void test_radio_battery () {
@@ -232,11 +236,11 @@ void test_radio_battery () {
     var made = service.made;
     var radio = new Drift.Radio ();
     Environment.unset_variable ("DRIFT_ON_BATTERY");
-    assert (radio.on_battery);
+    assert_true (radio.on_battery);
     radio.tune_station (Drift.Station.find ("lofi"));
-    assert (radio.state == WAITING_FOR_CHARGER);
+    assert_cmpint (radio.state, CompareOperator.EQ, Drift.State.WAITING_FOR_CHARGER);
     settle ();
-    assert (service.made == made);
+    assert_cmpint (service.made, CompareOperator.EQ, made);
     radio.play_on_battery_now ();
     wait_for (() => radio.state == PLAYING);
     radio.shutdown ();
@@ -345,24 +349,26 @@ void test_app_plays () {
     var next = tipped (window, "Next track");
 
     wait_for (() => play.icon_name == "media-playback-pause-symbolic");
-    assert (stack.visible_child_name == "player");
-    assert (shows (window, "Ambient"));
-    assert (next.sensitive);
+    assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "player");
+    assert_true (shows (window, "Ambient"));
+    assert_true (next.sensitive);
     wait_for (() => shows (window, " / 0:01"));
 
     play.clicked ();
-    assert (play.icon_name == "media-playback-start-symbolic" && shows (window, "Paused"));
+    assert_cmpstr (play.icon_name, CompareOperator.EQ, "media-playback-start-symbolic");
+    assert_true (shows (window, "Paused"));
     play.clicked ();
     next.clicked ();
 
     // The media keys and the panel
     wait_for (() => status () == "Playing");
     var metadata = property ("Metadata");
-    assert (metadata.lookup_value ("xesam:album", null).get_string () == "Ambient");
+    assert_cmpstr (metadata.lookup_value ("xesam:album", null).get_string (), CompareOperator.EQ, "Ambient");
     mpris ("Pause");
-    assert (status () == "Paused" && property ("CanPause").get_boolean ());
+    assert_cmpstr (status (), CompareOperator.EQ, "Paused");
+    assert_true (property ("CanPause").get_boolean ());
     mpris ("Play");
-    assert (status () != "Paused");
+    assert_cmpstr (status (), CompareOperator.NE, "Paused");
     mpris ("PlayPause");
     mpris ("PlayPause");
     mpris ("Stop");
@@ -370,14 +376,14 @@ void test_app_plays () {
     mpris ("Previous");
     mpris ("Set", "org.freedesktop.DBus.Properties",
            new Variant ("(ssv)", "org.mpris.MediaPlayer2.Player", "Volume", new Variant.double (4)));
-    assert (property ("Volume").get_double () == 1);
+    assert_cmpfloat (property ("Volume").get_double (), CompareOperator.EQ, 1);
     mpris ("Raise", "org.mpris.MediaPlayer2");
 
     // Choosing a station, or describing one, retunes and is remembered
     var stations = (Gtk.FlowBox) find_all (window, typeof (Gtk.FlowBox))[0];
     var chosen = stations.get_child_at_index (4);
     chosen.activate ();
-    assert (settings.get_string ("station") == "jazz");
+    assert_cmpstr (settings.get_string ("station"), CompareOperator.EQ, "jazz");
     wait_for (() => shows (window, "Jazz café") && status () == "Playing");
 
     tipped (window, "Keep this track in your Music folder").clicked ();
@@ -387,16 +393,16 @@ void test_app_plays () {
     var entry = (Gtk.Entry) find_all (window, typeof (Gtk.Entry))[0];
     entry.text = "  ";
     entry.activate ();
-    assert (stations.get_selected_children ().length () == 1);
+    assert_cmpuint (stations.get_selected_children ().length (), CompareOperator.EQ, 1);
     entry.text = "harp by a river";
     entry.activate ();
-    assert (stations.get_selected_children ().length () == 0);
+    assert_cmpuint (stations.get_selected_children ().length (), CompareOperator.EQ, 0);
     wait_for (() => shows (window, "harp by a river"));
-    assert (shows (window, "Your own"));
+    assert_true (shows (window, "Your own"));
 
     var volume = (Gtk.Scale) find_all (window, typeof (Gtk.Scale))[1];
     volume.set_value (0.3);
-    assert (settings.get_double ("volume") == 0.3);
+    assert_cmpfloat (settings.get_double ("volume"), CompareOperator.EQ, 0.3);
 }
 
 /* Without a model the window offers to install it, follows the download and starts the music when it is done */
@@ -438,20 +444,20 @@ void test_ai_off () {
         answered++;
     });
     wait_for ((owned) ask);
-    assert (!on);
+    assert_false (on);
     service.ai_enabled = true;
     Drift.AiCheck.is_on.begin ((obj, res) => {
         on = Drift.AiCheck.is_on.end (res);
         answered++;
     });
     wait_for (() => answered == 2);
-    assert (on);
+    assert_true (on);
 
     var dialog = new Drift.AiOffDialog ();
     dialog.present ();
-    assert (shows (dialog, "AI is turned off"));
+    assert_true (shows (dialog, "AI is turned off"));
     dialog.response (Gtk.ResponseType.CLOSE);
-    assert (!dialog.visible);
+    assert_false (dialog.visible);
 }
 
 public int main (string[] args) {
