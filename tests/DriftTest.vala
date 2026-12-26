@@ -1,4 +1,5 @@
-/* Drift against a stand-in for the desktop's model service, playing into a sink that drops the sound */
+/* Drift against a stand-in for the desktop's model service, playing into a sink that drops the sound, on a bus of the
+ * test's own. Every case finds the service and the settings as they started. */
 
 [CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
 extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
@@ -116,6 +117,16 @@ class FakeModels : Object {
 
 FakeService service;
 string home;
+GenericArray<Drift.Radio> radios;
+/* Kept for the whole process and only stopped: disposing of a TestDBus waits half a minute for the shared connections */
+TestDBus test_bus;
+
+/* A radio which the case's tear down shuts down, if the case has not */
+Drift.Radio new_radio () {
+    var radio = new Drift.Radio ();
+    radios.add (radio);
+    return radio;
+}
 
 /* Radio on its own */
 
@@ -145,7 +156,7 @@ string cached () {
 
 /* Each way the service can fail to make music has its own state */
 void test_radio_errors () {
-    var radio = new Drift.Radio ();
+    var radio = new_radio ();
     uint[] statuses = { 409, 404, 500 };
     Drift.State[] states = { INSTALLING, NO_MODEL, FAILED };
     service.generate_status = statuses[0];
@@ -164,7 +175,7 @@ void test_radio_errors () {
 
     // Nothing answers at all
     FileUtils.rename (service.socket, service.socket + ".away");
-    var alone = new Drift.Radio ();
+    var alone = new_radio ();
     alone.tune_custom ("rain on a tin roof");
     wait_for (() => alone.state == NO_SERVICE);
     FileUtils.rename (service.socket + ".away", service.socket);
@@ -174,13 +185,10 @@ void test_radio_errors () {
     alone.toggle ();
     wait_for (() => alone.state == PLAYING);
     assert_true ("rain on a tin roof" in service.last_request);
-    alone.shutdown ();
-    radio.shutdown ();
 }
 
 void test_radio_plays () {
-    service.generate_status = 200;
-    var radio = new Drift.Radio ();
+    var radio = new_radio ();
     radio.track_minutes = 0.5;
     radio.player.volume = 0.25;
     var heard = 0;
@@ -231,10 +239,9 @@ void test_radio_plays () {
 
 void test_radio_battery () {
     Environment.set_variable ("DRIFT_ON_BATTERY", "1", true);
-    service.generate_status = 200;
     settle (300);
     var made = service.made;
-    var radio = new Drift.Radio ();
+    var radio = new_radio ();
     Environment.unset_variable ("DRIFT_ON_BATTERY");
     assert_true (radio.on_battery);
     radio.tune_station (Drift.Station.find ("lofi"));
@@ -243,7 +250,6 @@ void test_radio_battery () {
     assert_cmpint (service.made, CompareOperator.EQ, made);
     radio.play_on_battery_now ();
     wait_for (() => radio.state == PLAYING);
-    radio.shutdown ();
 }
 
 /* The whole app */
@@ -339,10 +345,7 @@ string status () {
 }
 
 void test_app_plays () {
-    service.generate_status = 200;
     var settings = new Settings (Drift.Application.ID);
-    settings.set_string ("station", "ambient");
-    app.activate ();
     var window = window_of (typeof (Drift.MainWindow));
     var stack = (Gtk.Stack) find_all (window, typeof (Gtk.Stack))[0];
     var play = tipped (window, "Play or pause");
@@ -460,6 +463,66 @@ void test_ai_off () {
     assert_false (dialog.visible);
 }
 
+/* The service and the settings as they started; afterwards no radio left playing and no track left behind */
+class ServiceCase {
+    private TestFunc body;
+
+    public ServiceCase (owned TestFunc body) {
+        this.body = (owned) body;
+    }
+
+    public virtual void set_up (void* fixture) {
+        Environment.set_variable ("DRIFT_ON_BATTERY", "0", true);
+        service.generate_status = 200;
+        service.ai_enabled = true;
+        service.install_state = "";
+        service.installed = false;
+        service.made = 0;
+        service.last_request = "";
+        service.calls = {};
+        var settings = new Settings (Drift.Application.ID);
+        foreach (unowned var key in settings.settings_schema.list_keys ()) {
+            settings.reset (key);
+        }
+        radios = new GenericArray<Drift.Radio> ();
+    }
+
+    public void run (void* fixture) {
+        body ();
+    }
+
+    public virtual void tear_down (void* fixture) {
+        for (var i = 0; i < radios.length; i++) {
+            radios[i].shutdown ();
+        }
+        radios = null;
+        Posix.system ("rm -rf '%s/Drift'".printf (home));
+    }
+}
+
+/* The app, playing its ambient station. A process can publish the app's media controls once, so the cases share it */
+class AppCase : ServiceCase {
+    public AppCase (owned TestFunc body) {
+        base ((owned) body);
+    }
+
+    public override void set_up (void* fixture) {
+        base.set_up (fixture);
+        /* The app asks UPower, which nothing on the test's bus is */
+        Environment.unset_variable ("DRIFT_ON_BATTERY");
+        new Settings (Drift.Application.ID).set_string ("station", "ambient");
+        app.activate ();
+        window_of (typeof (Drift.MainWindow));
+    }
+}
+
+GenericArray<ServiceCase> cases;
+
+void add (TestSuite suite, string name, ServiceCase service_case) {
+    cases.add (service_case);
+    suite.add (new TestCase (name, service_case.set_up, service_case.run, service_case.tear_down));
+}
+
 public int main (string[] args) {
     try {
         home = DirUtils.make_tmp ("drift-test-XXXXXX");
@@ -475,14 +538,32 @@ public int main (string[] args) {
     Environment.set_variable ("GDK_DEBUG", "no-portals", true);
     Environment.set_variable ("ADW_DISABLE_PORTAL", "1", true);
     Environment.set_variable ("OCULUS_MODELS_SOCKET", home + "/api.sock", true);
-    if (Environment.get_variable ("DBUS_SESSION_BUS_ADDRESS") == null) {
+    if (Environment.find_program_in_path ("dbus-daemon") == null) {
         return 77;
     }
+
+    /* Up before GTK starts, as the bus's watcher must not inherit its drivers. up () clears the display. */
+    var display = Environment.get_variable ("DISPLAY");
+    var wayland = Environment.get_variable ("WAYLAND_DISPLAY");
+    var runtime = Environment.get_variable ("XDG_RUNTIME_DIR");
+    test_bus = new TestDBus (TestDBusFlags.NONE);
+    test_bus.up ();
+    if (display != null) {
+        Environment.set_variable ("DISPLAY", display, true);
+    }
+    if (wayland != null) {
+        Environment.set_variable ("WAYLAND_DISPLAY", wayland, true);
+    }
+    if (runtime != null) {
+        Environment.set_variable ("XDG_RUNTIME_DIR", runtime, true);
+    }
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", test_bus.get_bus_address (), true);
 
     Gst.init (ref args);
     Test.init (ref args);
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
     if (!Gtk.init_check ()) {
+        test_bus.stop ();
         return 77;
     }
 
@@ -500,13 +581,26 @@ public int main (string[] args) {
     }
 
     Test.add_func ("/stations", test_stations);
-    Test.add_func ("/radio/errors", test_radio_errors);
-    Test.add_func ("/radio/plays", test_radio_plays);
-    Test.add_func ("/radio/battery", test_radio_battery);
-    Test.add_func ("/app/plays", test_app_plays);
-    Test.add_func ("/app/installs", test_app_installs);
-    Test.add_func ("/app/ai-off", test_ai_off);
+    cases = new GenericArray<ServiceCase> ();
+    var radio = new TestSuite ("radio");
+    add (radio, "errors", new ServiceCase (test_radio_errors));
+    add (radio, "plays", new ServiceCase (test_radio_plays));
+    add (radio, "battery", new ServiceCase (test_radio_battery));
+    TestSuite.get_root ().add_suite ((owned) radio);
+    var whole = new TestSuite ("app");
+    add (whole, "plays", new AppCase (test_app_plays));
+    add (whole, "installs", new AppCase (test_app_installs));
+    add (whole, "ai-off", new ServiceCase (test_ai_off));
+    TestSuite.get_root ().add_suite ((owned) whole);
     var result = Test.run ();
+    /* Stopping the bus closes the shared connections, which must not end the process first */
+    try {
+        Bus.get_sync (BusType.SESSION).exit_on_close = false;
+        Bus.get_sync (BusType.SYSTEM).exit_on_close = false;
+    } catch (IOError e) {
+        error (e.message);
+    }
+    test_bus.stop ();
     Posix.system ("rm -rf '%s'".printf (home));
     return result;
 }

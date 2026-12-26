@@ -12,13 +12,8 @@ drift = executable('test-drift', 'DriftTest.vala', program_sources,
     build_by_default: false,
 )
 
-# A bus of the test's own, on which it plays the model service
-dbus_run_session = find_program('dbus-run-session', required: false)
-if dbus_run_session.found()
-    test('drift', dbus_run_session,
-        args: ['--', drift],
-        depends: schemas,
-        env: {'GSETTINGS_SCHEMA_DIR': meson.current_build_dir()},
-        timeout: 90,
-    )
-endif
+test('drift', drift,
+    depends: schemas,
+    env: {'GSETTINGS_SCHEMA_DIR': meson.current_build_dir()},
+    timeout: 90,
+)
