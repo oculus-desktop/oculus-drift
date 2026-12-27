@@ -347,6 +347,8 @@ string status () {
 void test_app_plays () {
     var settings = new Settings (Drift.Application.ID);
     var window = window_of (typeof (Drift.MainWindow));
+    // A flat window, which themes can turn to glass
+    assert_true (window.has_css_class ("glass"));
     var stack = (Gtk.Stack) find_all (window, typeof (Gtk.Stack))[0];
     var play = tipped (window, "Play or pause");
     var next = tipped (window, "Next track");

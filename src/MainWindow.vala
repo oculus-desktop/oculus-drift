@@ -72,7 +72,6 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
     private void build () {
         var header = new Gtk.HeaderBar ();
         header.add_css_class (Granite.STYLE_CLASS_FLAT);
-        set_titlebar (header);
 
         // Now playing
         station_label = new Gtk.Label ("") { xalign = 0.5f };
@@ -237,7 +236,13 @@ public class Drift.MainWindow : Gtk.ApplicationWindow {
         toast = new Granite.Toast ("");
         var overlay = new Gtk.Overlay () { child = stack };
         overlay.add_overlay (toast);
-        child = overlay;
+        // A flat window, which Stained Glass turns to glass: the header bar is part of the page
+        titlebar = new Gtk.Grid () { visible = false };
+        var page = new Marble.FlatPage ();
+        page.append (header);
+        overlay.vexpand = true;
+        page.append (overlay);
+        child = page;
 
         // Space plays and pauses and N skips, but only when nothing that takes text has the focus, and after the focused
         // widget has had its turn (a button keeps its own Space). A shortcut would swallow them before the description box
